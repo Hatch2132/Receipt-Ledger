@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Receipt Ledger</title>
+<meta name="theme-color" content="#121212">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ledger">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Sign in -->
+<main id="login" class="band" hidden>
+  <div class="wrap narrow">
+    <h1>Receipt Ledger</h1>
+    <p class="lede">Sign in with the email address the family administrator invited.</p>
+    <form id="emailForm" class="stackform">
+      <label class="f">Email
+        <input type="email" id="email" autocomplete="email" required></label>
+      <button type="submit" class="primary">Email me a sign-in code</button>
+    </form>
+    <form id="codeForm" class="stackform" hidden>
+      <label class="f">6-digit code from the email
+        <input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" required></label>
+      <button type="submit" class="primary">Sign in</button>
+      <button type="button" class="link" id="backBtn">Use a different email</button>
+    </form>
+    <p class="log" id="logLogin" aria-live="polite"></p>
+  </div>
+</main>
+
+<!-- App -->
+<div id="app" hidden>
+  <div class="band"><div class="wrap">
+    <div class="top">
+      <div>
+        <h1>Where the money actually went</h1>
+        <p class="lede">Every receipt line gets its own category, then rolls up to the matching charge on your bank statement.</p>
+      </div>
+      <div class="ctl">
+        <label class="f">Household
+          <input type="text" id="household" placeholder="e.g. Branch 2" autocomplete="off" maxlength="80"></label>
+        <label class="f">Statement month
+          <input type="month" id="month"></label>
+      </div>
+    </div>
+
+    <div class="grid">
+      <section class="fig" aria-label="Spending by category">
+        <div id="sampleTag"></div>
+        <div class="head">
+          <span class="big" id="total">$0.00</span>
+          <span class="kv">itemized from receipts <b id="itempct">—</b></span>
+          <span class="kv">receipts matched <b id="matched">—</b></span>
+        </div>
+        <div id="bars"></div>
+        <div class="key"><span class="ki">Itemized from receipt lines</span><span class="ke">Estimated from the statement line only</span></div>
+      </section>
+
+      <section aria-label="Upload">
+        <div class="step">
+          <h2>1. Bank statement</h2>
+          <p>Excel, CSV or PDF export of one month. Totals only is fine.</p>
+          <label class="drop" id="dropS"><input type="file" id="fileS" accept=".csv,.xlsx,.xls,.pdf">Choose or drop the statement<small>.xlsx · .csv · .pdf</small></label>
+          <div class="log" id="logS" aria-live="polite"></div>
+        </div>
+        <div class="step">
+          <h2>2. Receipts</h2>
+          <p>Photos or scans, as many as you have. Each line item is read and categorized.</p>
+          <div class="pair">
+            <label class="drop primary" id="dropR"><input type="file" id="fileR" accept="image/*,.pdf" multiple>Choose or drop receipts<small>photos · .pdf</small></label>
+            <label class="drop cam"><input type="file" id="fileC" accept="image/*" capture="environment">Take a photo<small>phone camera</small></label>
+          </div>
+          <div class="log" id="logR" aria-live="polite"></div>
+        </div>
+        <p class="note">Your months are private to your sign-in. <button class="link" id="signOut">Sign out</button></p>
+      </section>
+    </div>
+  </div></div>
+
+  <div class="band" style="padding-top:0"><div class="wrap">
+    <div class="bar2">
+      <h2 style="margin:0">Statement ledger</h2>
+      <div class="ctl">
+        <button id="exportBtn">Export to Excel</button>
+        <button id="clearBtn">Clear this month</button>
+      </div>
+    </div>
+    <div id="ledger"></div>
+    <div class="log" id="logX" aria-live="polite"></div>
+    <h2 style="margin-top:36px">Receipts not on this statement</h2>
+    <p class="lede" style="margin-bottom:14px">Paid in cash or on another card? Tick to count them in this month.</p>
+    <div id="loose" class="cards"></div>
+  </div></div>
+</div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
