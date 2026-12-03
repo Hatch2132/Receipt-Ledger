@@ -39,7 +39,7 @@
 <!-- App -->
 <div id="app" hidden>
   <nav class="tabs" aria-label="Views"><div class="wrap">
-    <a href="#ledger">Ledger</a><a href="#analyze">Analyze</a><a href="#family">Family</a>
+    <a href="#ledger">Ledger</a><a href="#budget">Budget</a><a href="#analyze">Analyze</a><a href="#family">Family</a>
   </div></nav>
 
   <div id="view-ledger">
@@ -105,6 +105,30 @@
     <div id="loose" class="cards"></div>
   </div></div>
   </div>
+
+  <div id="view-budget" class="band" hidden><div class="wrap">
+    <div class="top">
+      <div>
+        <h1>Budget vs. actual</h1>
+        <p class="lede">Your monthly budget for each category against what this month's statement and receipts show.</p>
+      </div>
+      <div class="ctl">
+        <label class="f">Month<input type="month" id="bMonth"></label>
+      </div>
+    </div>
+    <div id="bSample"></div>
+    <div class="head">
+      <span class="big" id="bLeft">—</span>
+      <span class="kv">budget <b id="bTotalB">—</b></span>
+      <span class="kv">spent <b id="bTotalA">$0.00</b></span>
+    </div>
+    <div class="bar2">
+      <p class="note" style="margin:0">Actuals include whole charges without receipts. Transfers are left out.</p>
+      <div class="ctl"><button id="bCancel" hidden>Cancel</button><button id="bEdit" class="primary">Edit budget</button></div>
+    </div>
+    <div class="log" id="logB" aria-live="polite"></div>
+    <div id="bTable"></div>
+  </div></div>
 
   <div id="view-analyze" class="band" hidden><div class="wrap">
     <h1>Search every receipt and charge</h1>

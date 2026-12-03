@@ -145,6 +145,7 @@ function render() {
 
   const loose = st.receipts.filter(r => !used.has(r.id));
   $('#loose').innerHTML = loose.length ? loose.map(r => `<div class="card"><h3>${esc(r.merchant || r.file)}</h3><div class="tag">${short(r.date)} · ${money(r.total)} · ${r.items.length} lines</div><div class="tools"><label><input type="checkbox" data-act="inc" data-r="${esc(r.id)}"${r.include ? ' checked' : ''}> Count this month</label><button class="link" data-act="rtoggle" data-r="${esc(r.id)}">${open.has(r.id) ? 'Hide' : 'Show'} lines</button><button class="link" data-act="delr" data-r="${esc(r.id)}">Remove</button></div>${open.has(r.id) ? `<div class="items" style="margin-top:10px">${itemRows(r, alloc(r, r.total) || [])}</div>` : ''}</div>`).join('') : '<p class="empty">Every receipt matched a statement charge.</p>';
+  if (typeof renderBudget === 'function') renderBudget();
 }
 
 /* ---------- edits ---------- */
@@ -334,6 +335,57 @@ $('#exportBtn').addEventListener('click', () => {
   XLSX.writeFile(wb, `${name}-spending-${st.month}.xlsx`);
 });
 
+/* ---------- Budget vs. actual ---------- */
+let BUDGET = {}, editing = false;
+const FIXED_GROUPS = GROUPS.filter(([g]) => g !== 'Not spending');
+function actuals(st) {
+  const a = {};
+  for (const r of rows(st)) if (r.cat !== NOSPEND) a[r.cat] = (a[r.cat] || 0) + r.amt;
+  return a;
+}
+function renderBudget() {
+  const box = $('#bTable'); if (!box) return;
+  const st = V(), act = actuals(st);
+  $('#bMonth').value = $('#month').value;
+  $('#bSample').innerHTML = st.sample ? '<span class="sample">Actuals below are the sample month until you upload your own</span>' : '';
+  const hasBudget = Object.values(BUDGET).some(v => num(v) > 0);
+  let tb = 0, ta = 0, body = '';
+  for (const [g, cs] of FIXED_GROUPS) {
+    let gb = 0, ga = 0, lines = '';
+    for (const c of cs) {
+      const b = num(BUDGET[c]), a = act[c] || 0;
+      if (!editing && !b && !a) continue;
+      gb += b; ga += a;
+      const left = b - a, over = b ? a > b + 0.005 : a > 0, pct = b ? Math.min(a / b, 1) * 100 : (a ? 100 : 0);
+      lines += `<tr><td data-l="Category">${esc(c)}</td><td class="n" data-l="Budget">${editing ? `<input class="bin" type="number" inputmode="decimal" min="0" step="1" data-cat="${esc(c)}" value="${b || ''}" aria-label="Monthly budget for ${esc(c)}">` : (b ? money(b) : '<span class="tag">none</span>')}</td><td class="n" data-l="Actual">${money(a)}</td><td class="n${over ? ' over' : ''}" data-l="Left">${b ? (left >= 0 ? money(left) : money(-left) + ' over') : (a ? 'not budgeted' : '—')}</td><td class="meter" data-l=""><span class="mtrack"><i class="${over ? 'mo' : 'mi'}" style="width:${pct.toFixed(1)}%"></i></span></td></tr>`;
+    }
+    if (!lines) continue;
+    tb += gb; ta += ga;
+    const gover = gb ? ga > gb + 0.005 : ga > 0;
+    body += `<tr class="grp"><td>${esc(g)}</td><td class="n">${gb ? money(gb) : ''}</td><td class="n">${money(ga)}</td><td class="n${gover ? ' over' : ''}">${gb ? (gb - ga >= 0 ? money(gb - ga) : money(ga - gb) + ' over') : ''}</td><td></td></tr>${lines}`;
+  }
+  $('#bTotalB').textContent = hasBudget ? money(tb) : '—';
+  $('#bTotalA').textContent = money(ta);
+  const diff = tb - ta;
+  $('#bLeft').textContent = hasBudget ? (diff >= 0 ? money(diff) + ' left' : money(-diff) + ' over') : '—';
+  $('#bLeft').className = 'big' + (hasBudget && diff < 0 ? ' over' : '');
+  box.innerHTML = body ? `<table class="stack btab"><thead><tr><th>Category</th><th class="n">Budget</th><th class="n">Actual</th><th class="n">Left</th><th class="meter"><span class="sr">Progress</span></th></tr></thead><tbody>${body}</tbody></table>`
+    : `<p class="empty">${hasBudget ? 'No spending yet this month.' : 'No budget set yet. Click Edit budget to enter your monthly amounts.'}</p>`;
+  $('#bEdit').textContent = editing ? 'Save budget' : 'Edit budget';
+  $('#bCancel').hidden = !editing;
+}
+$('#bEdit').addEventListener('click', async () => {
+  if (!editing) { editing = true; return renderBudget(); }
+  const next = {};
+  for (const i of document.querySelectorAll('.bin')) { const v = Math.round(num(i.value) * 100) / 100; if (v > 0) next[i.dataset.cat] = v; }
+  const log = $('#logB'); log.textContent = 'Saving…';
+  const {error} = await sb.from('profiles').upsert({user_id: me, budget: next, updated_at: new Date().toISOString()});
+  if (error) { log.textContent = 'Couldn’t save the budget; try again.'; return; }
+  BUDGET = next; editing = false; log.textContent = 'Budget saved. It applies to every month.'; renderBudget();
+});
+$('#bCancel').addEventListener('click', () => { editing = false; $('#logB').textContent = ''; renderBudget(); });
+$('#bMonth').addEventListener('change', () => { $('#month').value = $('#bMonth').value; loadMonth(); });
+
 /* ---------- sign in ---------- */
 const logL = $('#logLogin');
 $('#emailForm').addEventListener('submit', async e => {
@@ -360,7 +412,8 @@ async function enter(user) {
   me = user?.id || null;
   $('#login').hidden = !!me; $('#app').hidden = !me;
   if (!me) { S = empty($('#month').value); return; }
-  const {data} = await sb.from('profiles').select('household, share_totals').maybeSingle();
+  const {data} = await sb.from('profiles').select('household, share_totals, budget').maybeSingle();
+  BUDGET = data?.budget && typeof data.budget === 'object' ? {...data.budget} : {};
   $('#household').value = data?.household || '';
   share = !!data?.share_totals; $('#shareToggle').checked = share;
   await loadMonth();
@@ -370,7 +423,7 @@ async function enter(user) {
 /* ---------- views: Ledger, Analyze, Family ---------- */
 let share = false;
 const hh = () => $('#household').value.trim().slice(0, 80);
-const VIEWS = ['ledger', 'analyze', 'family'];
+const VIEWS = ['ledger', 'budget', 'analyze', 'family'];
 function route() {
   const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'ledger';
   for (const n of VIEWS) $('#view-' + n).hidden = n !== v;
@@ -378,6 +431,7 @@ function route() {
   if (!me) return;
   if (v === 'analyze') loadAnalyze();
   if (v === 'family') loadFamily();
+  if (v === 'budget') renderBudget();
 }
 window.addEventListener('hashchange', route);
 
