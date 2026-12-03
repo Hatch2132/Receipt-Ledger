@@ -72,9 +72,10 @@
       <section aria-label="Upload">
         <div class="step">
           <h2>1. Bank statement</h2>
-          <p>Excel, CSV or PDF export of one month. Totals only is fine.</p>
-          <label class="drop" id="dropS"><input type="file" id="fileS" accept=".csv,.xlsx,.xls,.pdf">Choose or drop the statement<small>.xlsx · .csv · .pdf</small></label>
+          <p>Excel, CSV or PDF export of one month. Have several accounts? Upload each one; they all add to this month.</p>
+          <label class="drop" id="dropS"><input type="file" id="fileS" accept=".csv,.xlsx,.xls,.pdf" multiple>Choose or drop statements<small>.xlsx · .csv · .pdf</small></label>
           <div class="log" id="logS" aria-live="polite"></div>
+          <div id="stmts"></div>
         </div>
         <div class="step">
           <h2>2. Receipts</h2>

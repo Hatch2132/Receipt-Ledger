@@ -143,6 +143,11 @@ function render() {
     return `<tr class="${cr ? 'cr' : ''}"><td data-l="Date">${short(t.date)}</td><td data-l="Statement line">${esc(t.desc)}</td><td class="n" data-l="Amount">${cr ? '+' : ''}${money(t.amount)}</td><td data-l="Receipt">${ro}</td><td data-l="Category">${co}</td></tr>${sub}`;
   }).join('')}</tbody></table>` : '<p class="empty">Upload a statement to see each charge here.</p>';
 
+  const sts = [...(st.statements || [])];
+  const older = st.txns.filter(t => !t.sid).length;   // uploads from before statements were listed
+  if (older) sts.unshift({id: '_old', name: 'Earlier upload', count: older});
+  $('#stmts').innerHTML = !st.sample && sts.length ? `<p class="tag" style="margin:12px 0 4px">Statements in this month</p><ul class="slist">${sts.map(s => `<li><span>${esc(s.name)}</span><span class="tag">${s.count} lines</span><button class="link" data-act="dels" data-s="${esc(s.id)}">Remove</button></li>`).join('')}</ul>` : '';
+
   const loose = st.receipts.filter(r => !used.has(r.id));
   $('#loose').innerHTML = loose.length ? loose.map(r => `<div class="card"><h3>${esc(r.merchant || r.file)}</h3><div class="tag">${short(r.date)} · ${money(r.total)} · ${r.items.length} lines</div><div class="tools"><label><input type="checkbox" data-act="inc" data-r="${esc(r.id)}"${r.include ? ' checked' : ''}> Count this month</label><button class="link" data-act="rtoggle" data-r="${esc(r.id)}">${open.has(r.id) ? 'Hide' : 'Show'} lines</button><button class="link" data-act="delr" data-r="${esc(r.id)}">Remove</button></div>${open.has(r.id) ? `<div class="items" style="margin-top:10px">${itemRows(r, alloc(r, r.total) || [])}</div>` : ''}</div>`).join('') : '<p class="empty">Every receipt matched a statement charge.</p>';
   if (typeof renderBudget === 'function') renderBudget();
@@ -152,7 +157,7 @@ function render() {
 function onAct(e) {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const act = el.dataset.act, st = V(), fromSample = st === SAMPLE;
-  if ((e.type === 'click') !== ['toggle', 'rtoggle', 'delr'].includes(act)) return;
+  if ((e.type === 'click') !== ['toggle', 'rtoggle', 'delr', 'dels'].includes(act)) return;
   const t = st.txns.find(x => x.id === el.dataset.id), r = st.receipts.find(x => x.id === el.dataset.r);
   if (act === 'toggle') { open.has(t.id) ? open.delete(t.id) : open.add(t.id); return render(); }
   if (act === 'rtoggle') { open.has(r.id) ? open.delete(r.id) : open.add(r.id); return render(); }
@@ -160,6 +165,13 @@ function onAct(e) {
   if (act === 'icat') r.items[+el.dataset.i].cat = el.value;
   if (act === 'inc') r.include = el.checked;
   if (act === 'link') { t.rid = el.value || null; t.manual = true; autoMatch(st); }
+  if (act === 'dels') {
+    if (el.dataset.arm !== '1') { el.dataset.arm = '1'; el.textContent = 'Tap again to remove'; setTimeout(() => { if (el.isConnected) { el.dataset.arm = ''; el.textContent = 'Remove'; } }, 3000); return; }
+    const s = el.dataset.s, gone = new Set(st.txns.filter(x => s === '_old' ? !x.sid : x.sid === s).map(x => x.id));
+    st.txns = st.txns.filter(x => !gone.has(x.id));
+    st.statements = (st.statements || []).filter(x => x.id !== s);
+    autoMatch(st);
+  }
   if (act === 'delr') { st.receipts = st.receipts.filter(x => x !== r); for (const x of st.txns) if (x.rid === r.id) { x.rid = null; x.manual = false; } autoMatch(st); }
   render(); if (!fromSample) save();
 }
@@ -184,7 +196,7 @@ async function loadMonth() {
   if (sb && me) {
     const {data} = await sb.from('months').select('data').eq('month', m).maybeSingle();
     const d = data?.data;
-    if (d) S = {month: m, txns: Array.isArray(d.txns) ? d.txns : [], receipts: Array.isArray(d.receipts) ? d.receipts : []};
+    if (d) S = {month: m, txns: Array.isArray(d.txns) ? d.txns : [], receipts: Array.isArray(d.receipts) ? d.receipts : [], statements: Array.isArray(d.statements) ? d.statements : []};
   }
   render();
 }
@@ -280,10 +292,16 @@ async function readStatement(file) {
     const res = await reader({kind: 'statement', month: m, text, images: await Promise.all(imgs.map(b64))});
     const list = Array.isArray(res?.transactions) ? res.transactions : [];
     if (!list.length) { log.textContent = 'No transactions were found in that file.'; return; }
-    const st = live();
-    st.txns = list.map(t => ({id: uid(), date: okDate(t.date) || `${m}-01`, desc: String(t.description || '').slice(0, 140), amount: Math.abs(num(t.amount)), type: t.type === 'credit' ? 'credit' : 'debit', cat: okCat(t.category), rid: null})).filter(t => t.amount > 0);
+    const st = live(), sid = uid();
+    const incoming = list.map(t => ({id: uid(), sid, date: okDate(t.date) || `${m}-01`, desc: String(t.description || '').slice(0, 140), amount: Math.abs(num(t.amount)), type: t.type === 'credit' ? 'credit' : 'debit', cat: okCat(t.category), rid: null})).filter(t => t.amount > 0);
+    // The same statement uploaded twice would double every charge, so stop if most lines are already here.
+    const key = t => `${t.date}|${t.desc.toLowerCase()}|${t.amount.toFixed(2)}|${t.type}`;
+    const have = new Set(st.txns.map(key)), dup = incoming.filter(t => have.has(key(t))).length;
+    if (incoming.length && dup / incoming.length >= 0.8) { log.innerHTML = `<b>${esc(file.name)}</b> looks like a statement that's already in this month, so nothing was added.`; return; }
+    st.statements = [...(st.statements || []), {id: sid, name: file.name.slice(0, 80), count: incoming.length}];
+    st.txns = [...st.txns, ...incoming];
     autoMatch(st); render(); save();
-    log.innerHTML = `<b>${st.txns.length} transactions</b> read · ${st.txns.filter(t => t.type === 'debit').length} charges · ${st.txns.filter(t => t.rid).length} matched to receipts`;
+    log.innerHTML = `<b>${incoming.length} transactions</b> added from ${esc(file.name)} · ${st.txns.filter(t => t.rid).length} charges this month matched to receipts`;
   } catch (e) { log.textContent = e.message || 'Something went wrong reading that file.'; }
 }
 
@@ -310,7 +328,7 @@ async function readReceipts(files) {
   log.innerHTML = `<b>${ok} receipt${ok === 1 ? '' : 's'}</b> read${bad.length ? ' · couldn’t read ' + esc(bad.join('; ')) : ''}`;
 }
 
-for (const [d, i, fn] of [['#dropS', '#fileS', f => readStatement(f[0])], ['#dropR', '#fileR', f => readReceipts(f)], [null, '#fileC', f => readReceipts(f)]]) {
+for (const [d, i, fn] of [['#dropS', '#fileS', async f => { for (const x of [...f]) await readStatement(x); }], ['#dropR', '#fileR', f => readReceipts(f)], [null, '#fileC', f => readReceipts(f)]]) {
   const I = $(i);
   I.addEventListener('change', () => { if (I.files.length) fn(I.files); I.value = ''; });
   if (!d) continue;
