@@ -31,6 +31,8 @@ const opts = sel => GROUPS.map(([g, cs]) => `<optgroup label="${esc(g)}">${cs.ma
 const configured = CFG.supabaseUrl && !CFG.supabaseUrl.includes('YOUR-PROJECT') && window.supabase;
 const sb = configured ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {auth: {persistSession: true, autoRefreshToken: true}}) : null;
 let me = null;
+// The household whose data this sign-in uses: their own, or the household they were added to as a member.
+let OWNER = null;
 
 /* ---------- month and sample ---------- */
 const now = new Date(), pm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
@@ -185,7 +187,7 @@ async function flush() {
   if (!sb || !me || S.sample) return;
   if (saving) { again = true; return; }
   saving = true;
-  const {error} = await sb.from('months').upsert({user_id: me, month: S.month, data: S, updated_at: new Date().toISOString()});
+  const {error} = await sb.from('months').upsert({user_id: OWNER, month: S.month, data: S, updated_at: new Date().toISOString()});
   $('#logX').textContent = error ? 'Couldn’t save just now; your changes stay on screen and will save on your next edit.' : '';
   if (!error) await pushShared(S);
   saving = false;
@@ -194,7 +196,7 @@ async function flush() {
 async function loadMonth() {
   const m = $('#month').value; open.clear(); S = empty(m);
   if (sb && me) {
-    const {data} = await sb.from('months').select('data').eq('month', m).maybeSingle();
+    const {data} = await sb.from('months').select('data').eq('user_id', OWNER).eq('month', m).maybeSingle();
     const d = data?.data;
     if (d) S = {month: m, txns: Array.isArray(d.txns) ? d.txns : [], receipts: Array.isArray(d.receipts) ? d.receipts : [], statements: Array.isArray(d.statements) ? d.statements : []};
   }
@@ -206,8 +208,8 @@ $('#household').addEventListener('input', () => {
   clearTimeout(hTm);
   hTm = setTimeout(async () => {
     if (!sb || !me) return;
-    await sb.from('profiles').upsert({user_id: me, household: hh(), share_totals: share, updated_at: new Date().toISOString()});
-    if (share) await sb.from('shared_totals').update({household: hh()}).eq('user_id', me);
+    await sb.from('profiles').upsert({user_id: OWNER, household: hh(), share_totals: share, updated_at: new Date().toISOString()});
+    if (share) await sb.from('shared_totals').update({household: hh()}).eq('user_id', OWNER);
   }, 800);
 });
 $('#clearBtn').addEventListener('click', async () => {
@@ -217,8 +219,8 @@ $('#clearBtn').addEventListener('click', async () => {
   b.dataset.arm = ''; b.textContent = 'Clear this month';
   S = empty($('#month').value); open.clear(); render();
   if (sb && me) {
-    await sb.from('months').delete().eq('month', S.month);
-    if (share) await sb.from('shared_totals').delete().eq('user_id', me).eq('month', S.month);
+    await sb.from('months').delete().eq('user_id', OWNER).eq('month', S.month);
+    if (share) await sb.from('shared_totals').delete().eq('user_id', OWNER).eq('month', S.month);
   }
 });
 
@@ -397,7 +399,7 @@ $('#bEdit').addEventListener('click', async () => {
   const next = {};
   for (const i of document.querySelectorAll('.bin')) { const v = Math.round(num(i.value) * 100) / 100; if (v > 0) next[i.dataset.cat] = v; }
   const log = $('#logB'); log.textContent = 'Saving…';
-  const {error} = await sb.from('profiles').upsert({user_id: me, budget: next, updated_at: new Date().toISOString()});
+  const {error} = await sb.from('profiles').upsert({user_id: OWNER, budget: next, updated_at: new Date().toISOString()});
   if (error) { log.textContent = 'Couldn’t save the budget; try again.'; return; }
   BUDGET = next; editing = false; log.textContent = 'Budget saved. It applies to every month.'; renderBudget();
 });
@@ -430,7 +432,10 @@ async function enter(user) {
   me = user?.id || null;
   $('#login').hidden = !!me; $('#app').hidden = !me;
   if (!me) { S = empty($('#month').value); return; }
-  const {data} = await sb.from('profiles').select('household, share_totals, budget').maybeSingle();
+  OWNER = me;
+  const mem = await sb.from('household_members').select('owner_id').eq('member_id', me).maybeSingle();
+  if (!mem.error && mem.data?.owner_id) OWNER = mem.data.owner_id;
+  const {data} = await sb.from('profiles').select('household, share_totals, budget').eq('user_id', OWNER).maybeSingle();
   BUDGET = data?.budget && typeof data.budget === 'object' ? {...data.budget} : {};
   $('#household').value = data?.household || '';
   share = !!data?.share_totals; $('#shareToggle').checked = share;
@@ -461,10 +466,10 @@ function monthTotals(st) {
 }
 async function pushShared(st) {
   if (!share || !me || st.sample) return;
-  await sb.from('shared_totals').upsert({user_id: me, month: st.month, household: hh(), totals: monthTotals(st), updated_at: new Date().toISOString()});
+  await sb.from('shared_totals').upsert({user_id: OWNER, month: st.month, household: hh(), totals: monthTotals(st), updated_at: new Date().toISOString()});
 }
 async function allMonths() {
-  const {data, error} = await sb.from('months').select('month, data').order('month');
+  const {data, error} = await sb.from('months').select('month, data').eq('user_id', OWNER).order('month');
   if (error) throw error;
   const list = (data || []).map(r => ({month: r.month, txns: r.data?.txns || [], receipts: r.data?.receipts || []}));
   if (!S.sample && (S.txns.length || S.receipts.length)) {   // use what's on screen for the open month
@@ -522,15 +527,15 @@ $('#fMonth').value = $('#month').value;
 $('#shareToggle').addEventListener('change', async e => {
   const on = e.target.checked, log = $('#logF');
   log.textContent = on ? 'Sharing your monthly totals…' : 'Removing your totals from the family view…';
-  const {error} = await sb.from('profiles').upsert({user_id: me, household: hh(), share_totals: on, updated_at: new Date().toISOString()});
+  const {error} = await sb.from('profiles').upsert({user_id: OWNER, household: hh(), share_totals: on, updated_at: new Date().toISOString()});
   if (error) { e.target.checked = share; log.textContent = 'Couldn’t change sharing; try again.'; return; }
   share = on;
   try {
     if (on) {
       if (!hh()) log.textContent = 'Tip: set your household name on the Ledger tab so the family knows which column is yours.';
       const months = await allMonths();
-      if (months.length) await sb.from('shared_totals').upsert(months.map(st => ({user_id: me, month: st.month, household: hh(), totals: monthTotals(st), updated_at: new Date().toISOString()})));
-    } else await sb.from('shared_totals').delete().eq('user_id', me);
+      if (months.length) await sb.from('shared_totals').upsert(months.map(st => ({user_id: OWNER, month: st.month, household: hh(), totals: monthTotals(st), updated_at: new Date().toISOString()})));
+    } else await sb.from('shared_totals').delete().eq('user_id', OWNER);
     if (!on) log.textContent = 'Your totals are no longer shared.';
     else if (hh()) log.textContent = 'Your monthly category totals are now shared.';
   } catch { log.textContent = 'Sharing changed, but some months didn’t update; reopen this tab.'; }
@@ -542,7 +547,7 @@ async function loadFamily() {
   box.innerHTML = '<p class="empty">Loading…</p>';
   const {data, error} = await sb.from('shared_totals').select('user_id, household, totals').eq('month', m);
   if (error) { box.innerHTML = '<p class="empty">Couldn’t load the family view.</p>'; return; }
-  const hs = (data || []).map((r, i) => ({name: r.household || `Household ${i + 1}`, mine: r.user_id === me, t: r.totals || {}}))
+  const hs = (data || []).map((r, i) => ({name: r.household || `Household ${i + 1}`, mine: r.user_id === OWNER, t: r.totals || {}}))
     .sort((a, b) => a.name.localeCompare(b.name));
   if (!hs.length) { box.innerHTML = `<p class="empty">No household has shared totals for ${monthName(m)} yet.</p>`; return; }
   const cats = CATS.filter(c => c !== NOSPEND).map(c => ({c, v: hs.map(h => num(h.t[c])), sum: hs.reduce((a, h) => a + num(h.t[c]), 0)})).filter(x => x.sum > 0).sort((a, b) => b.sum - a.sum);
