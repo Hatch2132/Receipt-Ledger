@@ -69,6 +69,21 @@ tr.sub td{background:var(--soft);padding:10px 14px}
 .card .tools{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:14px}
 .empty{color:var(--mute)}
 .bar2{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-bottom:12px}
+.scroll{overflow-x:auto}
+.tabs{border-bottom:1px solid var(--line);padding:0 max(5vw,16px);position:sticky;top:0;background:var(--bg);z-index:5}
+.tabs .wrap{display:flex;gap:4px;overflow-x:auto}
+.tabs a{flex:none;display:block;padding:14px 14px 12px;color:var(--mute);text-decoration:none;font-weight:600;border-bottom:3px solid transparent;min-height:44px}
+.tabs a[aria-current=page]{color:var(--ink);border-bottom-color:var(--ink)}
+.filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:22px 0}
+.filters .grow{flex:1 1 260px}
+label.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:500;flex:1 1 320px}
+label.chk input{width:22px;height:22px}
+input[type=search]{min-height:44px;padding:8px 10px;background:var(--bg);border:1px solid var(--plane);border-radius:4px;width:100%}
+.tips{margin:6px 0 0;padding-left:18px;color:var(--mute);font-size:15px}.tips li{margin:4px 0}
+th button.link{font-size:13px;color:var(--mute);text-decoration:none;padding:0;min-height:0}
+table.wide td small{display:block;color:var(--mute);font-size:12px}
+table.wide td:first-child,table.wide th:first-child{position:sticky;left:0;background:var(--bg)}
+tr.tot td{border-top:2px solid var(--ink);font-weight:600}
 @media(prefers-reduced-motion:reduce){.track i{transition:none}}
 @media(max-width:600px){
   table{font-size:13px}

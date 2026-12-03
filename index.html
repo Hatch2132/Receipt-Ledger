@@ -38,6 +38,11 @@
 
 <!-- App -->
 <div id="app" hidden>
+  <nav class="tabs" aria-label="Views"><div class="wrap">
+    <a href="#ledger">Ledger</a><a href="#analyze">Analyze</a><a href="#family">Family</a>
+  </div></nav>
+
+  <div id="view-ledger">
   <div class="band"><div class="wrap">
     <div class="top">
       <div>
@@ -98,6 +103,53 @@
     <h2 style="margin-top:36px">Receipts not on this statement</h2>
     <p class="lede" style="margin-bottom:14px">Paid in cash or on another card? Tick to count them in this month.</p>
     <div id="loose" class="cards"></div>
+  </div></div>
+  </div>
+
+  <div id="view-analyze" class="band" hidden><div class="wrap">
+    <h1>Search every receipt and charge</h1>
+    <p class="lede">Every item from every month you've saved. Search a word to see what it costs you month by month.</p>
+    <div class="filters">
+      <label class="f grow">Item, store or statement line
+        <input type="search" id="q" placeholder="e.g. milk, Target, diapers" autocomplete="off"></label>
+      <label class="f">Category<select id="qCat"></select></label>
+      <label class="f">From<input type="month" id="qFrom"></label>
+      <label class="f">To<input type="month" id="qTo"></label>
+    </div>
+    <div class="grid">
+      <section class="fig" aria-label="Matching spending by month">
+        <div class="head">
+          <span class="big" id="qTotal">$0.00</span>
+          <span class="kv">matching lines <b id="qCount">0</b></span>
+          <span class="kv">per month <b id="qAvg">—</b></span>
+        </div>
+        <div id="qTrend"></div>
+      </section>
+      <section>
+        <div class="step">
+          <h2>Ways to use it</h2>
+          <ul class="tips">
+            <li>Type a store to see everything you bought there.</li>
+            <li>Type an item, like <i>coffee</i>, to see its monthly cost.</li>
+            <li>Pick a category alone to see its trend.</li>
+            <li>Lines marked <span class="tag">no receipt</span> are whole charges without itemized detail.</li>
+          </ul>
+        </div>
+      </section>
+    </div>
+    <div class="bar2" style="margin-top:28px"><h2 style="margin:0">Results</h2><button id="qExport">Export results to Excel</button></div>
+    <div id="qResults"></div>
+  </div></div>
+
+  <div id="view-family" class="band" hidden><div class="wrap">
+    <h1>Family spending by category</h1>
+    <p class="lede">Only monthly category totals are shared. Receipts, items and statement lines always stay private to each household.</p>
+    <div class="filters">
+      <label class="chk"><input type="checkbox" id="shareToggle"> Share my household's monthly category totals with the family</label>
+      <label class="f">Month<input type="month" id="fMonth"></label>
+    </div>
+    <div class="log" id="logF" aria-live="polite"></div>
+    <div id="fTable"></div>
   </div></div>
 </div>
 
