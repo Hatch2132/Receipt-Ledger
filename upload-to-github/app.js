@@ -1,17 +1,31 @@
 // Receipt Ledger: itemize receipts against a monthly bank statement.
 {
 const CFG = window.APP_CONFIG || {};
-const CATS = ['Groceries','Dining & takeout','Gas & auto','Clothing & shoes','Household supplies','Health & personal care','Kids & school','Home improvement','Electronics','Entertainment & hobbies','Pets','Gifts','Bills & services','Other','Transfer (not spending)'];
+// Categories follow the 2026/2027 Bare Necessities Budget, grouped by its sections.
+const GROUPS = [
+  ['Housing', ['Mortgage','Property tax','Utilities','Cable & streaming','Cell phone','Security','Land payment & tax']],
+  ['Transportation', ['Car payments','Fuel','Car maintenance']],
+  ['Insurance', ['Home/Land insurance','Medical insurance','Life insurance','Car insurance']],
+  ['Food', ['Groceries','Dining out','Fast food','Bulk & one-time food']],
+  ['Kids', ['Kids clothing','School tuition & supplies','Kids activities','Kids medical']],
+  ['Personal care', ['Medical & Rx','Hair & nails','Toiletries']],
+  ['Household & lifestyle', ['Household supplies & improvement','Adult clothing','Gifts','Entertainment','Other']],
+  ['Loans, savings & giving', ['Loan payments','Savings & investments','Church & giving']],
+  ['Not spending', ['Transfer (not spending)']],
+];
+const CATS = GROUPS.flatMap(g => g[1]);
+// Months saved before the budget categories keep their meaning.
+const LEGACY = {'Dining & takeout':'Dining out','Gas & auto':'Fuel','Clothing & shoes':'Adult clothing','Health & personal care':'Toiletries','Kids & school':'School tuition & supplies','Electronics':'Household supplies & improvement','Entertainment & hobbies':'Entertainment','Pets':'Other','Bills & services':'Utilities','Household supplies':'Household supplies & improvement','Home improvement':'Household supplies & improvement','Mortgage & property tax':'Mortgage','Insurance':'Home/Land insurance'};
 const NOSPEND = 'Transfer (not spending)';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const num = v => { const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : 0; };
 const uid = () => (crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10));
-const okCat = c => CATS.includes(c) ? c : 'Other';
+const okCat = c => CATS.includes(c) ? c : (LEGACY[c] || 'Other');
 const okDate = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? d : null;
 const short = d => { if (!d) return '—'; const [, m, dd] = d.split('-').map(Number); return ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m - 1] + ' ' + dd; };
-const opts = sel => CATS.map(c => `<option${c === sel ? ' selected' : ''}>${esc(c)}</option>`).join('');
+const opts = sel => GROUPS.map(([g, cs]) => `<optgroup label="${esc(g)}">${cs.map(c => `<option${c === sel ? ' selected' : ''}>${esc(c)}</option>`).join('')}</optgroup>`).join('');
 
 /* ---------- Supabase ---------- */
 const configured = CFG.supabaseUrl && !CFG.supabaseUrl.includes('YOUR-PROJECT') && window.supabase;
@@ -23,20 +37,20 @@ const now = new Date(), pm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
 $('#month').value = `${pm.getFullYear()}-${String(pm.getMonth() + 1).padStart(2, '0')}`;
 const empty = m => ({month: m, txns: [], receipts: []});
 const SAMPLE = {sample: true, month: '2026-11', txns: [
-  {id:'t1',date:'2026-11-02',desc:'TARGET 00012345 ANN ARBOR MI',amount:186.41,type:'debit',cat:'Household supplies',rid:'r1'},
-  {id:'t2',date:'2026-11-04',desc:'SHELL OIL 57444 YPSILANTI',amount:52.18,type:'debit',cat:'Gas & auto',rid:null},
+  {id:'t1',date:'2026-11-02',desc:'TARGET 00012345 ANN ARBOR MI',amount:186.41,type:'debit',cat:'Household supplies & improvement',rid:'r1'},
+  {id:'t2',date:'2026-11-04',desc:'SHELL OIL 57444 YPSILANTI',amount:52.18,type:'debit',cat:'Fuel',rid:null},
   {id:'t3',date:'2026-11-06',desc:'KROGER #642',amount:143.07,type:'debit',cat:'Groceries',rid:'r2'},
   {id:'t4',date:'2026-11-08',desc:'PAYROLL DEPOSIT',amount:3850,type:'credit',cat:'Other',rid:null},
-  {id:'t5',date:'2026-11-15',desc:'CHIPOTLE 1123',amount:31.40,type:'debit',cat:'Dining & takeout',rid:null},
-  {id:'t6',date:'2026-11-18',desc:'DTE ENERGY BILL PAY',amount:164.20,type:'debit',cat:'Bills & services',rid:null},
+  {id:'t5',date:'2026-11-15',desc:'CHIPOTLE 1123',amount:31.40,type:'debit',cat:'Dining out',rid:null},
+  {id:'t6',date:'2026-11-18',desc:'DTE ENERGY BILL PAY',amount:164.20,type:'debit',cat:'Utilities',rid:null},
   {id:'t7',date:'2026-11-21',desc:'CHASE CREDIT CRD AUTOPAY',amount:600,type:'debit',cat:NOSPEND,rid:null}],
  receipts: [
   {id:'r1',file:'target.jpg',merchant:'Target',date:'2026-11-02',total:186.41,items:[
-   {name:'Boys hoodie',price:24.99,cat:'Clothing & shoes'},{name:'Girls leggings 2pk',price:14,cat:'Clothing & shoes'},{name:'Tide pods 81ct',price:21.99,cat:'Household supplies'},{name:'Paper towels 12pk',price:19.49,cat:'Household supplies'},{name:'Goldfish crackers',price:8.79,cat:'Groceries'},{name:'Milk 1 gallon',price:3.89,cat:'Groceries'},{name:'Lego Classic set',price:34.99,cat:'Kids & school'},{name:'Shampoo',price:7.99,cat:'Health & personal care'},{name:'Ibuprofen 200ct',price:11.49,cat:'Health & personal care'},{name:'Throw pillow',price:25,cat:'Household supplies'}]},
+   {name:'Boys hoodie',price:24.99,cat:'Kids clothing'},{name:'Girls leggings 2pk',price:14,cat:'Kids clothing'},{name:'Tide pods 81ct',price:21.99,cat:'Household supplies & improvement'},{name:'Paper towels 12pk',price:19.49,cat:'Household supplies & improvement'},{name:'Goldfish crackers',price:8.79,cat:'Groceries'},{name:'Milk 1 gallon',price:3.89,cat:'Groceries'},{name:'Lego Classic set',price:34.99,cat:'Gifts'},{name:'Shampoo',price:7.99,cat:'Toiletries'},{name:'Ibuprofen 200ct',price:11.49,cat:'Medical & Rx'},{name:'Throw pillow',price:25,cat:'Household supplies & improvement'}]},
   {id:'r2',file:'kroger.jpg',merchant:'Kroger',date:'2026-11-06',total:143.07,items:[
-   {name:'Chicken breast',price:18.42,cat:'Groceries'},{name:'Produce',price:27.85,cat:'Groceries'},{name:'Bread and cereal',price:14.37,cat:'Groceries'},{name:'Frozen meals',price:22.10,cat:'Groceries'},{name:'Rotisserie chicken',price:7.99,cat:'Dining & takeout'},{name:'Birthday card',price:5.49,cat:'Gifts'},{name:'Dog food 30lb',price:39.99,cat:'Pets'},{name:'Store coupon',price:-3,cat:'Groceries'}]},
+   {name:'Chicken breast',price:18.42,cat:'Groceries'},{name:'Produce',price:27.85,cat:'Groceries'},{name:'Bread and cereal',price:14.37,cat:'Groceries'},{name:'Frozen meals',price:22.10,cat:'Groceries'},{name:'Rotisserie chicken',price:7.99,cat:'Dining out'},{name:'Birthday card',price:5.49,cat:'Gifts'},{name:'Dog food 30lb',price:39.99,cat:'Other'},{name:'Store coupon',price:-3,cat:'Groceries'}]},
   {id:'r3',file:'menards.jpg',merchant:'Menards',date:'2026-11-23',total:47.63,include:false,items:[
-   {name:'Furnace filters 3pk',price:29.97,cat:'Home improvement'},{name:'Light bulbs',price:14.98,cat:'Home improvement'}]}]};
+   {name:'Furnace filters 3pk',price:29.97,cat:'Household supplies & improvement'},{name:'Light bulbs',price:14.98,cat:'Household supplies & improvement'}]}]};
 
 let S = empty($('#month').value), open = new Set();
 const V = () => (S.txns.length || S.receipts.length) ? S : SAMPLE;
@@ -391,7 +405,7 @@ async function allMonths() {
 /* ---------- Analyze: search everything ---------- */
 let LINES = [], sortBy = 'date', sortDir = -1;
 const monthName = m => { const [y, mm] = m.split('-').map(Number); return ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][mm - 1] + ' ' + y; };
-$('#qCat').innerHTML = '<option value="">All categories</option>' + CATS.map(c => `<option>${esc(c)}</option>`).join('');
+$('#qCat').innerHTML = '<option value="">All categories</option>' + opts('');
 async function loadAnalyze() {
   $('#qResults').innerHTML = '<p class="empty">Loading your months…</p>';
   try {
